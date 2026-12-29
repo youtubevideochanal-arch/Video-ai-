@@ -47,3 +47,4 @@ jobs:
           name: app-debug.apk
           path: app-debug.apk
           if-no-files-found: error
+
