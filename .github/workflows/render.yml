@@ -1,0 +1,24 @@
+name: Render 3D video
+on:
+  workflow_dispatch:
+  push:
+    paths: ['job/job.zip']
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: sudo apt-get update && sudo apt-get install -y blender ffmpeg python3-numpy
+      - name: Render
+        run: |
+          src="$GITHUB_WORKSPACE"
+          zip=$(git log --name-only --pretty=format: | grep -i '\.zip$' | grep -v '^job/' | while read -r f; do [ -f "$f" ] && unzip -l "$f" | grep -q worker/build.py && echo "$f" && break; done || true)
+          if [ -n "$zip" ]; then unzip -q -o "$zip" -d "$RUNNER_TEMP/src"; src=$(dirname "$(find "$RUNNER_TEMP/src" -path '*/worker/build.py' | head -1)")/..; fi
+          unzip -o job/job.zip -d "$RUNNER_TEMP/job"
+          cd "$src"
+          python3 worker/build.py "$RUNNER_TEMP/job" "$GITHUB_WORKSPACE/assets/character.glb"
+          cp out/output.mp4 "$RUNNER_TEMP/output.mp4"
+      - uses: actions/upload-artifact@v4
+        with: { name: output-video, path: '${{ runner.temp }}/output.mp4' }

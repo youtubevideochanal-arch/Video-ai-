@@ -1,0 +1,49 @@
+name: Build APK
+on:
+  push:
+    branches: [main, master, video-ai-upgrade]
+    paths-ignore: ['job/**']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Open the newest zip
+        run: |
+          zip=$(git log --name-only --pretty=format: | grep -i '\.zip$' | grep -v '^job/' | while read -r f; do [ -f "$f" ] && echo "$f" && break; done || true)
+          src="$GITHUB_WORKSPACE"
+          if [ -n "$zip" ]; then
+            echo "Using $zip"
+            unzip -q -o "$zip" -d "$RUNNER_TEMP/unz"
+            src="$RUNNER_TEMP/unz"
+          fi
+          settings=$(find "$src" -name settings.gradle | head -1)
+          if [ -z "$settings" ]; then echo "::error::No settings.gradle found: the project or App.zip is incomplete"; exit 1; fi
+          echo "APP_DIR=$(dirname "$settings")" >> "$GITHUB_ENV"
+      - name: Test core logic
+        run: |
+          cd "$APP_DIR"
+          mkdir -p "$RUNNER_TEMP/test"
+          "$JAVA_HOME_17_X64/bin/javac" -d "$RUNNER_TEMP/test" app/src/main/java/com/kathastudio/app/core/*.java tests/CoreTest.java
+          "$JAVA_HOME_17_X64/bin/java" -cp "$RUNNER_TEMP/test" CoreTest
+      - name: Build AI engines
+        run: cd "$APP_DIR" && bash build-native.sh
+      - name: Build APK
+        run: |
+          set -o pipefail
+          cd "$APP_DIR"
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          if ! bash gradlew assembleDebug --stacktrace 2>&1 | tee build.log; then
+            grep -E "error:|What went wrong|^> " -A1 build.log | head -9 | while read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-debug.apk
+          path: app-debug.apk
+          if-no-files-found: error

@@ -1,0 +1,8 @@
+.gradle/
+build/
+app/src/main/jniLibs/
+*.gguf
+*.bin
+local.properties
+App.zip
+!gradle/wrapper/gradle-wrapper.jar
